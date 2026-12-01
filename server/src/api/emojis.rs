@@ -16,6 +16,7 @@ use crate::uploads;
 
 const MAX_EMOJIS: usize = 100;
 const MAX_EMOJI_BYTES: usize = 256 * 1024;
+const MAX_EMOJI_GIF_BYTES: usize = 3 * 1024 * 1024;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -53,7 +54,8 @@ async fn create(State(st): State<AppState>, AuthUser(me): AuthUser, Path(gid): P
             if !uploads::is_image(&ct) {
                 return Err(bad("emoji must be a png, jpeg, gif or webp image"));
             }
-            image = Some((ct == "image/gif", uploads::read_field(field, MAX_EMOJI_BYTES).await?));
+            let gif = ct == "image/gif";
+            image = Some((gif, uploads::read_field(field, if gif { MAX_EMOJI_GIF_BYTES } else { MAX_EMOJI_BYTES }).await?));
         }
     }
     let name = name.ok_or_else(|| bad("missing name"))?;

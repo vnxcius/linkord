@@ -714,8 +714,8 @@ export const UI: Record<string, string> = {
   '{group} permissions': 'Permissões: {group}',
   'Role deleted': 'Cargo excluído',
   'Delete role': 'Excluir cargo',
-  'Add up to 100 custom emoji anyone in this server can use. PNG, GIF or WebP, up to 256 KB. Animated GIFs stay animated.':
-    'Adicione até 100 emojis personalizados que qualquer pessoa neste servidor pode usar. PNG, GIF ou WebP, até 256 KB. GIFs animados continuam animados.',
+  'Add up to 100 custom emoji anyone in this server can use. PNG or WebP up to 256 KB, GIF up to 3 MB. Animated GIFs stay animated.':
+    'Adicione até 100 emojis personalizados que qualquer pessoa neste servidor pode usar. PNG ou WebP até 256 KB, GIF até 3 MB. GIFs animados continuam animados.',
   'Choose image': 'Escolher imagem',
   emoji_name: 'nome_do_emoji',
   Upload: 'Enviar',
