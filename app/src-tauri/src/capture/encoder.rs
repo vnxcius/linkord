@@ -49,8 +49,10 @@ pub struct Packet {
     pub time: i64,
 }
 
-/// Media Foundation (and COM on this thread) for as long as an encoder lives: every MFStartup needs its
-/// MFShutdown, and encoders are rebuilt on every quality or size change.
+/// COM on this thread for as long as an encoder lives, and Media Foundation for the rest of the process: started once,
+/// never shut down. Hardware encoders finish work on Media Foundation's own queues after they're released, so an
+/// MFShutdown when the last encoder went (a stream rebuilding its encoder on a size change, or ending while REC wasn't
+/// recording) pulled those queues out from under them and crashed linkord.exe.
 pub(crate) struct MfSession {
     com: bool,
 }
@@ -59,7 +61,7 @@ impl MfSession {
     pub(crate) unsafe fn start() -> windows::core::Result<MfSession> {
         // S_FALSE (already initialized) also needs a CoUninitialize; RPC_E_CHANGED_MODE (an STA thread) doesn't.
         let com = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
-        if let Err(e) = MFStartup(MF_VERSION, MFSTARTUP_FULL) {
+        if let Err(e) = start_media_foundation() {
             if com {
                 CoUninitialize();
             }
@@ -69,13 +71,21 @@ impl MfSession {
     }
 }
 
+/// MFStartup once per process (a failed start is tried again by the next encoder).
+fn start_media_foundation() -> windows::core::Result<()> {
+    static STARTED: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
+    let mut started = STARTED.lock().unwrap_or_else(|e| e.into_inner());
+    if !*started {
+        unsafe { MFStartup(MF_VERSION, MFSTARTUP_FULL)? };
+        *started = true;
+    }
+    Ok(())
+}
+
 impl Drop for MfSession {
     fn drop(&mut self) {
-        unsafe {
-            let _ = MFShutdown();
-            if self.com {
-                CoUninitialize();
-            }
+        if self.com {
+            unsafe { CoUninitialize() };
         }
     }
 }
@@ -427,6 +437,7 @@ impl Drop for Encoder {
         unsafe {
             let _ = self.transform.ProcessMessage(MFT_MESSAGE_NOTIFY_END_OF_STREAM, 0);
             let _ = self.transform.ProcessMessage(MFT_MESSAGE_COMMAND_FLUSH, 0);
+            let _ = self.transform.ProcessMessage(MFT_MESSAGE_NOTIFY_END_STREAMING, 0);
             if let Some(events) = &self.events {
                 // Release the async encoder's queue so it doesn't keep the GPU session alive.
                 let _ = events.cast::<IMFShutdown>().map(|s| s.Shutdown());
