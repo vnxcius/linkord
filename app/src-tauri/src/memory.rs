@@ -55,7 +55,10 @@ mod imp {
 
     /// A page process is Discord's when every page it serves is; anything mixed counts as Linkord's.
     unsafe fn renderer_part(info: &ICoreWebView2ProcessExtendedInfo) -> Part {
-        let Ok(frames) = info.AssociatedFrameInfos().and_then(|f| f.GetIterator()) else { return Part::Engine };
+        // The iterator doesn't keep its collection alive: hold it for the whole walk, or GetCurrent reads freed memory
+        // (it crashed linkord.exe inside WebView2 with Settings -> Desktop App open).
+        let Ok(collection) = info.AssociatedFrameInfos() else { return Part::Engine };
+        let Ok(frames) = collection.GetIterator() else { return Part::Engine };
         let (mut discord, mut other) = (false, false);
         let mut has = BOOL::default();
         while frames.HasCurrent(&mut has).is_ok() && has.as_bool() {
