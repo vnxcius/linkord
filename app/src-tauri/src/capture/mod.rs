@@ -64,6 +64,17 @@ pub fn linkord_audio_pid() -> u32 {
     }
 }
 
+/// For the calling thread's stream work (converting and encoding frames): below normal, so when a game leaves little
+/// CPU (some raise their own threads above normal), the stream loses frames instead of the voice chat (WebView2's
+/// voice worker, normal) going choppy. Not for the duplication thread: REC shares it.
+#[cfg(windows)]
+pub(crate) fn stream_thread_priority() {
+    use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
+    unsafe {
+        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    }
+}
+
 #[tauri::command]
 pub async fn list_capture_sources() -> Result<Vec<CaptureSource>, String> {
     #[cfg(windows)]
@@ -517,6 +528,7 @@ mod imp {
     }
 
     fn encode_loop(shared: Arc<Shared>, frames: Receiver<Converted>, on_video: Channel<InvokeResponseBody>) {
+        super::stream_thread_priority();
         let mut encoder: Option<Encoder> = None;
         let started = Instant::now();
         while !shared.stop.load(Ordering::Relaxed) {
